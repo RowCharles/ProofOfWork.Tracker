@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#f7931a" />
+  <meta name="description" content="Bitcoin mining dashboard for monitoring pool statistics, solo mining odds, and network health" />
+  <title>ProofOfWork.Tracker</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+  <header>
+    <h1>ProofOfWork.Tracker</h1>
+    <div class="controls">
+      <select id="watchlistSelect" style="max-width:200px;padding:10px;border-radius:8px;border:1px solid #2a3a52;background:#0e1520;color:#e7eefc;">
+        <option value="">Watchlist...</option>
+      </select>
+      <div id="btcPriceDisplay" class="btc-price">BTC: —</div>
+      <input id="addr" type="text" placeholder="Paste your BTC address (bc1...)" />
+      <button id="addToWatchlist" title="Add to watchlist">⭐</button>
+      <label class="auto">
+        Pool:
+        <select id="poolSelect">
+          <option value="ckpool" selected>CKPool (Solo)</option>
+          <option value="ckpool-eu">CKPool (EU)</option>
+          <option value="ckpool-au">CKPool (AU)</option>
+          <option value="braiins">Braiins (SlushPool)</option>
+          <option value="viabtc">ViaBTC</option>
+          <option value="kano">KanoPool</option>
+        </select>
+      </label>
+      <button id="loadBtn">Refresh</button>
+      <label class="auto">
+        <input id="auto" type="checkbox" /> Auto-refresh (15s)
+      </label>
+      <button id="themeToggle" class="theme-toggle">
+        <span id="themeIcon">🌙</span> Theme
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="proximityBlock">
+      <div class="proximityCard">
+        <div class="proximityLabel">Closest to Mining a Block</div>
+        <div id="proximity" class="proximityValue">–</div>
+        <div id="proximityDetail" class="proximityDetail">Best difficulty achieved</div>
+      </div>
+    </section>
+
+    <section class="blockInfoSection">
+      <div class="blockInfoCard">
+        <div class="blockInfoLabel">Next Block In</div>
+        <div id="blockCountdown" class="blockInfoValue">--:--</div>
+        <div id="blockHeight" class="blockInfoDetail">Block #---</div>
+      </div>
+      <div class="blockInfoCard">
+        <div class="blockInfoLabel">Last Block Mined By</div>
+        <div id="lastWinner" class="blockInfoValue">–</div>
+        <div id="lastWinnerDetail" class="blockInfoDetail">Loading...</div>
+      </div>
+    </section>
+
+    <section class="healthPanel">
+      <h2>Bitcoin Network Health</h2>
+
+      <div class="cards feesCard">
+        <div class="label">Transaction Fees (sat/vB)</div>
+        <div class="feeBadges">
+          <span class="pill" id="feeFast"><span class="pillLabel">Fast</span> <span id="feeFastVal">—</span></span>
+          <span class="pill" id="fee30"><span class="pillLabel">30&nbsp;min</span> <span id="fee30Val">—</span></span>
+          <span class="pill" id="fee60"><span class="pillLabel">1&nbsp;hr</span> <span id="fee60Val">—</span></span>
+        </div>
+        <div class="small">Typical fee to get a transaction confirmed.</div>
+      </div>
+
+      <div class="cards">
+        <div class="label">Pending Transactions</div>
+        <div class="value" id="memCount">—</div>
+        <div class="small">Waiting to be confirmed (mempool size).</div>
+      </div>
+
+      <div class="cards">
+        <div class="label">Mining Difficulty Trend</div>
+        <div class="value"><span id="diffArrow">—</span> <span id="diffPct">—</span></div>
+        <div class="small"><span id="blocksToAdj">—</span> blocks until next adjustment.</div>
+      </div>
+
+      <div class="cards">
+        <div class="label">Estimated Block Reward</div>
+        <div class="value" id="estReward">≈ — BTC</div>
+        <div class="small">Block subsidy + average fees (last ~2h).</div>
+      </div>
+
+      <p class="summary" id="networkSummary">Loading network info…</p>
+    </section>
+
+    <section class="healthPanel">
+      <h2>Solo Mining Odds 🎰</h2>
+      
+      <div class="oddsSelector">
+        <label for="hashrateInput">Hashrate (TH/s)</label>
+        <div class="hashrateControls">
+          <select id="hashratePreset">
+            <option value="">Use my hashrate</option>
+            <option value="0.1">100 GH/s (USB Miner)</option>
+            <option value="14">14 TH/s (S9)</option>
+            <option value="110">110 TH/s (S19 Pro)</option>
+            <option value="140">140 TH/s (S19 XP)</option>
+            <option value="335">335 TH/s (S21)</option>
+            <option value="1000">1 PH/s (Small Farm)</option>
+            <option value="10000">10 PH/s (Large Farm)</option>
+            <option value="custom">Custom...</option>
+          </select>
+          <input id="hashrateInput" type="number" step="0.1" min="0.001" placeholder="Enter custom TH/s" style="display:none;">
+        </div>
+      </div>
+
+      <div class="cards">
+        <div class="label">Expected Time to Block</div>
+        <div class="value" id="expectedTime">—</div>
+        <div class="small">Based on selected hashrate</div>
+      </div>
+
+      <div class="cards">
+        <div class="label">Chance in 1 Day</div>
+        <div class="value" id="prob1d">—</div>
+        <div class="small">Probability of finding a block</div>
+      </div>
+
+      <div class="cards">
+        <div class="label">Chance in 7 Days</div>
+        <div class="value" id="prob7d">—</div>
+        <div class="small">Probability of finding a block</div>
+      </div>
+
+      <div class="cards">
+        <div class="label">Chance in 30 Days</div>
+        <div class="value" id="prob30d">—</div>
+        <div class="small">Probability of finding a block</div>
+      </div>
+
+      <p class="summary" id="oddsSummary">Select a hashrate to calculate your mining odds.</p>
+    </section>
+
+    <section class="poolLeaderboard">
+      <div class="plHeader">
+        <h2>Pool Share Leaderboard</h2>
+        <label>Window
+          <select id="poolWindow">
+            <option value="24h">24h</option>
+            <option value="3d">3 days</option>
+            <option value="1w" selected>1 week</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="plGrid">
+        <div class="plChartWrap">
+          <canvas id="poolShareChart"></canvas>
+        </div>
+        <div class="plLegend" id="poolLegend">
+          <!-- legend rows injected here -->
+        </div>
+      </div>
+      <small id="poolUpdated" class="muted">Updated: —</small>
+    </section>
+
+    <section class="revPanel">
+      <h2>Revenue &amp; Breakeven</h2>
+      <div class="revGrid">
+        <div class="revForm">
+          <label>Country (avg €/kWh)
+            <select id="countryKwh">
+              <option value="">— choose —</option>
+              <option value="0.37">Germany ~0.37</option>
+              <option value="0.32">UK ~0.32</option>
+              <option value="0.30">Austria ~0.30</option>
+              <option value="0.28">Netherlands ~0.28</option>
+              <option value="0.25">Australia ~0.25</option>
+              <option value="0.23">France ~0.23</option>
+              <option value="0.21">Spain ~0.21</option>
+              <option value="0.18">Poland ~0.18</option>
+              <option value="0.16">Czechia ~0.16</option>
+              <option value="0.15">Brazil ~0.15</option>
+              <option value="0.13">USA ~0.13</option>
+              <option value="0.10">UAE ~0.10</option>
+              <option value="0.08">China ~0.08</option>
+              <option value="0.05">Russia ~0.05</option>
+            </select>
+          </label>
+
+          <label>Electricity price (€/kWh)
+            <input id="kwhPrice" type="number" step="0.001" placeholder="e.g. 0.30">
+          </label>
+
+          <label>Miner wattage (W)
+            <input id="wattage" type="number" step="1" placeholder="e.g. 2200">
+          </label>
+
+          <label>Pool fee (%)
+            <input id="poolFee" type="number" step="0.1" placeholder="0 for solo">
+          </label>
+
+          <label>Hardware cost (€) (optional)
+            <input id="hwCost" type="number" step="1" placeholder="e.g. 1500">
+          </label>
+        </div>
+
+        <div class="revCards">
+          <div class="card"><div class="label">BTC/day (gross)</div><div id="btcDayGross" class="value">—</div></div>
+          <div class="card"><div class="label">BTC/day (net)</div><div id="btcDayNet" class="value">—</div></div>
+          <div class="card"><div class="label">Revenue/day (EUR)</div><div id="revDayEUR" class="value">—</div></div>
+          <div class="card"><div class="label">Energy cost/day (EUR)</div><div id="costDayEUR" class="value">—</div></div>
+          <div class="card"><div class="label">Profit/day (EUR)</div><div id="profitDayEUR" class="value">—</div></div>
+          <div class="card"><div class="label">Expected days per block</div><div id="expDaysBlock" class="value">—</div></div>
+          <div class="card"><div class="label">Breakeven days</div><div id="breakevenDays" class="value">—</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="cards" class="cards">
+      <div class="card"><div class="label">Hashrate 1m</div><div id="h1m" class="value">–</div></div>
+      <div class="card"><div class="label">Hashrate 5m</div><div id="h5m" class="value">–</div></div>
+      <div class="card"><div class="label">Hashrate 1hr</div><div id="h1h" class="value">–</div></div>
+      <div class="card"><div class="label">Hashrate 1d</div><div id="h1d" class="value">–</div></div>
+      <div class="card"><div class="label">Hashrate 7d</div><div id="h7d" class="value">–</div></div>
+      <div class="card"><div class="label">Shares</div><div id="shares" class="value">–</div></div>
+      <div class="card"><div class="label">Best Share</div><div id="bestshare" class="value">–</div></div>
+      <div class="card"><div class="label">Best Ever</div><div id="bestever" class="value">–</div></div>
+      <div class="card"><div class="label">Last Share</div><div id="lastshare" class="value">–</div></div>
+    </section>
+
+    <section class="chartBlock">
+      <h2>Hashrate (TH/s)</h2>
+      <canvas id="rateChart"></canvas>
+    </section>
+
+    <section class="chartBlock">
+      <h2>Best Share Progress</h2>
+      <div id="bestShareEmpty" class="emptyState">Start mining to see your personal best progression!</div>
+      <canvas id="bestShareChart" style="display:none;"></canvas>
+    </section>
+
+    <section>
+      <h2>Workers (<span id="workerCount">0</span>)</h2>
+      <div class="tableWrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Worker Name</th>
+              <th>1m</th>
+              <th>5m</th>
+              <th>1hr</th>
+              <th>1d</th>
+              <th>7d</th>
+              <th>Shares</th>
+              <th>Best Share</th>
+              <th>Last Share</th>
+            </tr>
+          </thead>
+          <tbody id="workerRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="donateHero">
+      <h2>ProofOfWork <span class="muted">Tracker</span></h2>
+      <p>Made for the community, sustained by it too.</p>
+      <p>Help keep the lights on — donations welcome.</p>
+
+      <div class="addrRow">
+        <code id="btcAddrShort">bc1q4t24…x2ms</code>
+        <button id="copyAddrBtn" class="btn">Copy</button>
+      </div>
+      <div class="addrLinks">
+        <a id="btcUriLink" href="bitcoin:bc1q4t243sc73dj7zwju8xkh7ugz7vu0f4vcxmx2ms">Open in wallet</a>
+      </div>
+
+      <div class="qrWrap">
+        <div id="qr"></div>
+        <div class="muted small">Tap "Copy" or scan the QR to donate (BTC on-chain).</div>
+      </div>
+
+      <div class="creditsCard">
+        <h3>Credits &amp; data</h3>
+        <ul>
+          <li>Network data via <strong>mempool.space</strong> APIs</li>
+          <li>CKPool user stats via <strong>solo.ckpool.org</strong></li>
+        </ul>
+        <p class="muted small">ProofOfWork Tracker is an <strong>unofficial</strong> viewer and not affiliated with either provider.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <small>Data proxied from solo.ckpool.org</small>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
